@@ -1,0 +1,40 @@
+{
+  "worktree": "all",
+  "tracking": {
+    "storePath": "",
+    "bot": "",
+    "schedule": "*/1 * * * *",
+    "deadlineMs": 900000,
+    "lateGraceMs": 300000,
+    "settleTicks": 1,
+    "markerPrefix": "RELAY",
+    "runsIn": "new",
+    "resultsTo": "none",
+    "instruction": "When you have finished answering, end your reply with this exact line on its own, unchanged, with nothing after it: {marker}",
+    "tickCommand": ""
+  },
+  "targets": {
+    "Dot": {
+      "label": "the general web chat the bot answers through",
+      "urlPrefix": "https://web-dot.example/chat/conversation-id",
+      "pageId": "",
+      "worktreeId": "",
+      "composer": {
+        "roleRegex": "^textbox$",
+        "nameRegex": "Message Dot",
+        "index": null
+      },
+      "send": {
+        "key": "Enter"
+      },
+      "reply": {
+        "expression": "(() => { const n = document.querySelectorAll('[data-message-role=assistant]'); return n.length ? n[n.length - 1].innerText : ''; })()"
+      },
+      "observe": {
+        "readExpression": "(() => { const t = [...document.querySelectorAll('[data-message-role=user]')].map(n => n.innerText); const a = [...document.querySelectorAll('[data-message-role=assistant]')].map(n => n.innerText); const b = document.querySelector('[data-message-role=assistant][data-status]'); return JSON.stringify({ turns: t, answers: a, complete: b ? b.dataset.status === 'done' : null, streaming: b ? b.dataset.status === 'streaming' : null, send: { status: 'ok', detail: '' } }); })()",
+        "conversationRegex": "/chat/(?<conversation>[^/?#]+)",
+        "conversationGroup": 1
+      }
+    }
+  }
+}

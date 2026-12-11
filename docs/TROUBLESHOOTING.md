@@ -176,3 +176,123 @@ page it names before sending anything else.
 Stop. A changed page, a sign-in wall or a new layout is a reason to re-read the
 tab and the snapshot and to update that destination deliberately, not to loosen
 the selection rules.
+
+## The tracked request is live and nothing is happening
+
+`-Mode status` answers this in one line per request, and the two answers it can
+give are not the same problem. Read `ticks` and `stalled` first:
+
+```powershell
+./scripts/Relay-Tracked.ps1 -ConfigPath ./relay.tracked.json -Mode status
+```
+
+`stalled=yes(ticks_stopped)` or `stalled=yes(no_tick_since_created)` — the
+scheduled runs are not arriving, so the request is not slow, it is unobserved.
+In order:
+
+1. `orca automations list` — is the request's automation still there and enabled?
+   Its name appears in `automation.id` in the same status line.
+2. `-Mode precheck -RequestId <request>` by hand — exit 0 means it would run;
+   exit 1 means the request is finished and the rule is deliberately inert.
+3. If the automation is gone, re-create the one it should have with
+   `-Mode plan -RequestId <request>` and use the printed `orca automations
+   create` line. Nothing is resent: the question is already on the page.
+
+`stalled=yes(no_progress)` — the runs arrive and the page reads the same thing.
+Check that the tab is still open, that its URL still matches the destination's
+`urlPrefix`, and that it still shows the same conversation (`RLY424` appears in
+the record's events when it does not). An answer that is genuinely still coming
+produces the same reading, so this is information, not a verdict: the deadline
+still decides, exactly as before.
+
+## A request ended `send_rejected`
+
+The page itself refused the send. `-Mode status` prints its own word —
+`quota_exceeded`, `disabled` or `ambiguous` — beside `attempts=1`, and that `1`
+is the whole point: the question was typed once, and this trial has no resend
+path to disable. Do not retype the question to "make sure": that would be a
+second question in the conversation, and the trial would treat it as somebody
+else's turn. Wait for the page's own limit to clear, then start a new request.
+The old one is terminal and keeps its record.
+
+## A request ended `quota_blocked`, and the requester got a status notice
+
+That is the intended outcome for a page that accepted the question and then
+refused to answer it. `-Mode status` prints what the page said, and nothing in
+that line is page content:
+
+```text
+req-…  quota_blocked  AGY  origin=orchestration  notified=True  reason=quota_card_in_answer
+    ticks=1 lastTick=just now silent=0 stalled=no  send=accepted/ok attempts=1
+    page limit: kind=third_party_usage_limit  model=…  resets in=…  scope=own_turn
+    status notice handed back (status): …\replies\req-….status.txt
+```
+
+A finished request is never called stalled — there is nothing left to wait for. A
+destination left on the default `report` action keeps the request live, and there
+`-Mode status` says `stalled=yes(quota_reported)` while the card is showing, which
+is the reading that tells an operator "the page already refused; it is not slow".
+
+What to do: wait for the window the page named, then start a **new** request. Do
+not retype the old question into the same conversation to "try again" — that is
+a second question, and the trial would treat it as somebody else's turn. The
+closed request keeps its record and its status notice; nothing is scheduled and
+nothing is retried.
+
+Read the reset line carefully. `resets at <stamp>` is a clock time the page
+stated next to a reset label. `card said 'resets in 3 hours' at the error time`
+is the page's own countdown, frozen into the text when it refused the turn: it
+may be hours out of date on a page that has been open a while, so treat it as
+approximate and prefer the absolute form when the page gives one. `model=…` comes
+from the page's own accessible name when it has one, and `model=-` means the page
+did not say — it is never guessed, and nothing here changes the model.
+
+If `scope` is not `own_turn`, the card was seen but could not be tied to your
+request's turn (usually because that page does not report which user turn each
+answer belongs to). Nothing was closed on it, and the request kept waiting.
+Either supply an `observe` read that reports `answerTurns`, or keep `action` at
+its default `report`, which never closes anything.
+
+If the notice is `uncertain`, the handback call failed. The notice itself is
+still on disk at the path `-Mode status` printed, and it is never re-sent: a
+second copy in someone's chat is worse than a notice that has to be read from the
+store. The cleanup is held until the request's documented deadline, which
+`-Mode status` prints as `cleanup held (awaiting_status_confirmation) until <time>`;
+when that time passes, the automation is removed and the record gains one
+`status_handback_expired` event. Until then the ticks keep running and do nothing
+but hold — that is the safe timeout working, not a leak. If you want the
+automation gone sooner, `orca automations remove <id>` is the same act the
+deadline would perform.
+
+## The preflight says `pendingTurn=True` and `stopControls=0` while the page is clearly answering
+
+Then the stop control on that page is labelled in words or a language the shipped
+stop list does not know yet, so the page read claims nothing about the turn in
+flight — the safe direction, but it also means completion leans on the marker and
+quiescence. While a real answer is being written, the reading to expect is
+`streaming=True pendingTurn=True`, and `stopControls=1` once the stop button is
+recognized. Adding the page's own wording to `STOP_WORDS` in
+`templates/gemini-dom.read.js` is the narrow fix; a selector alone is not, because
+a label rendered as the button's text has no `aria-label` to match.
+
+`pendingTurn=False` with `complete=False` is a different reading: the newest turn
+does have its answer, and the page is telling you that answer is still being
+written.
+
+## The preflight says the page does not match the destination
+
+`RLY444` means the read expression returned neither user turns nor assistant
+messages, so the destination's `observe` block does not describe that page (or
+the tab is on a different product). Nothing was typed, so nothing has to be
+undone. Compare the destination's `urlPrefix` with `orca tab show --page <id>`
+first, then look at the preflight's warning lines:
+
+- `tier 2/3 selectors matched (…)` — upstream DOM drift; update the tier-1
+  selector in `templates/gemini-dom.read.js` (or your own `readExpression`)
+  before trusting the read.
+- `the page exposes no completion signal` — completion will fall back to
+  `settleTicks` quiescence, which is weaker against a streaming pause. Prefer a
+  page signal if the page has one.
+- `the page reads: …` — a structural hint (a disabled send control under text, or
+  a visible error surface). It is never a quota verdict, and it never closes a
+  request by itself.

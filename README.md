@@ -53,6 +53,87 @@ see [Fail-closed rules](#fail-closed-rules).
 
 See [docs/SAFETY.md](docs/SAFETY.md) for the full contract.
 
+## Opt-in tracked trial
+
+The raw path waits for the answer inside the same process. A separate,
+**opt-in** trial adds what a longer wait needs — and nothing about the raw path
+changes unless a config says so:
+
+- one unique, unpredictable **completion marker** per question, appended only in
+  the tracked path, so reused wording or a stale answer can never be mistaken
+  for this question's answer;
+- a **local request store** holding the request identity, the conversation
+  fingerprint, the originating chat, the message anchor, the collected replies
+  and the delivery state across a process restart;
+- **one temporary scheduled Orca automation per request** — every minute by
+  default, run in a fresh conversation with no result posted anywhere, so the
+  tick stays silent and the answer returns by message reply — created only after
+  a confirmed send and removed only after a confirmed handback, or at the
+  documented deadline. The outcome is written to the local store *before* the
+  removal, because removal also deletes the automation's run history. No
+  permanent scheduler, no daemon.
+- **one reply, however many bubbles the page uses** — when a destination's read
+  expression also reports which user turn each answer belongs to, the several
+  assistant bubbles of one answer are handed back together, in page order, with
+  the marker stripped once;
+- **a store lock** — several requests can be in flight at once, and each tick is
+  its own process, so the whole read-modify-write takes a machine-wide mutex
+  instead of letting the last writer win.
+- **line breaks the page actually renders** — when a page can only report a
+  message it has scrolled away as unformatted text, it reports the lines its own
+  blocks and `<br>`s imply instead, and the trial joins those with one newline
+  each: no item is glued to its neighbour and no line break is invented.
+- **a second, narrow completion mode** — for a page whose own assistant refuses
+  the marker but renders a summary card of its own, a destination can be switched
+  to `native-summary` completion: nothing is appended to the question, the anchor
+  is the turn that newly appeared after a recorded baseline, and the answer only
+  counts when exactly one card of the expected shape belongs to that turn. The
+  card is handed back the way it reads: headings kept, ordered lists numbered
+  from the DOM's own `<ol start>`/`<li value>` and never twice, unordered lists
+  left unnumbered. It is opt-in per destination, it never treats an ordinary
+  unmarked answer as finished, and the marker stays the default everywhere else.
+- **a heartbeat for every scheduled run** — each tick records that it ran and
+  whether anything moved, so `-Mode status` can tell *the automation stopped
+  running* (`ticks_stopped`, `no_tick_since_created`) from *the page never
+  changed* (`no_progress`). Both are reports only: a stall never delivers,
+  closes, resends or removes anything, and the deadline still decides.
+- **the one send attempt's verdict, and the size of what came back** — the page's
+  own word for a refusal (`quota_exceeded`, `disabled`, `ambiguous`) or an
+  unconfirmed composer is recorded beside `attempts=1`, so "no blind retry" is
+  checkable rather than assumed; a handed-back reply reports its character count,
+  how many bubbles it was joined from, and the message it answered.
+- **an opt-in page adapter, and a read-only preflight** — a destination may name
+  a shipped page read instead of pasting one (`observe.adapter`, currently
+  `gemini-dom` and `deepseek-dom`), and `-Mode preflight` binds the tab, runs that
+  read once and reports counts, selector tiers and warnings without typing,
+  sending or touching the store.
+- **a limit card, read only where it can be trusted** — when a page answers a
+  refused turn with an explicit limit card of its own, a destination can opt into
+  a shipped classifier (`observe.quota`). It reads the newest answer only, this
+  module then accepts the card only if that answer belongs to the request's own
+  turn, and the outcome is either a recorded observation or a `quota_blocked`
+  close with a status notice handed back to the requester — never a resend and
+  never a fallback.
+
+Two page shapes need one extra key each: `composer.selector` for a message box
+with no accessible role or name at all, and `send.selector` for a page that only
+sends through a button. Both are described in the trial's own document.
+
+A config opts in with a `tracking` block; the raw one-shot then refuses that
+file instead of quietly ignoring the block, and the tracked entry point refuses
+a config without one.
+
+```powershell
+pwsh -NoProfile -File .\scripts\Relay-Tracked.ps1 -ConfigPath .\relay.tracked.json -Mode start -Destination Dot -BodyFile .\message.txt
+
+# read-only: what that destination's page read actually returns, before any request
+pwsh -NoProfile -File .\scripts\Relay-Tracked.ps1 -ConfigPath .\relay.tracked.json -Mode preflight -Destination Dot
+```
+
+Full contract, state machine, failure codes and the safe live trial procedure:
+[docs/TRACKED-TRIAL.md](docs/TRACKED-TRIAL.md). The shipped example is
+[templates/relay.tracked.example.json](templates/relay.tracked.example.json).
+
 ## Requirements
 
 - Orca with bots (`orca bot list` works). Verified against Orca `1.4.304`.
@@ -172,18 +253,31 @@ during the migration.
 ```
 scripts/Relay-OneShot.ps1   entry point; without -Send it only looks
 scripts/DotRelay.psm1       destination, selection, settle and reply logic (testable)
+scripts/Relay-Tracked.ps1   entry point for the opt-in tracked trial (start/tick/status/…)
+scripts/Relay-Tracked.psm1  marker, local store, state machine and automation plan (testable)
 scripts/Audit-Staged.ps1    pre-publish scan for secrets and real identifiers
 templates/SOUL.md           portable behaviour contract for the bot
 templates/relay.example.json            several destinations
 templates/relay.single-dot.example.json one destination, the original shape
+templates/relay.tracked.example.json    one destination, opt-in tracking
+templates/page-text.js      page-side helper: a block or <br> is a line, text whitespace is not
+templates/gemini-dom.read.js opt-in page read for a Gemini-style chat (tiered selectors)
+templates/deepseek-dom.read.js opt-in page read for a DeepSeek-style chat (pairs replies by rendered turn)
+templates/agy-quota.read.js  opt-in limit-card read, scoped to the newest answer
 .github/workflows/tests.yml the offline suite plus audit, on every push and PR
 tests/Run-Tests.ps1         offline suite, synthetic fixtures, no live sends
+tests/Run-Tracked-Tests.ps1 offline suite for the tracked trial, same fixtures
+tests/page-text.test.js     the boundary rule above, against a stand-in DOM
+tests/gemini-dom.test.js    the adapter above, against a stand-in DOM
+tests/deepseek-dom.test.js the reply-isolation rule above, against a stand-in DOM
+tests/agy-quota.test.js     the limit-card rule above, against a stand-in DOM
 tests/fixtures/             synthetic Orca JSON envelopes, configs and snapshots
 docs/HOWTO.md               setup, daily use, and adding or removing a destination
 docs/SAFETY.md              the invariants and every failure code
 docs/CLI-CONTRACT.md        the Orca CLI surface this was validated against
 docs/TROUBLESHOOTING.md     symptom to fix
 docs/VALIDATION.md          what was run, on what versions
+docs/TRACKED-TRIAL.md       the opt-in tracked trial: states, codes, live trial plan
 ```
 
 ## One relay, in order
@@ -205,10 +299,14 @@ docs/VALIDATION.md          what was run, on what versions
 
 ## Validation
 
-Offline only: synthetic fixtures, an injected fake invoker, no live sends.
+The suites below are offline: synthetic fixtures, an injected fake invoker, no
+live sends. A separate live pass ran all eight destinations end to end — one
+send, the marker turn, scheduled collection, one receipt, one automation removed
+— and is recorded, redacted, in [docs/VALIDATION.md](docs/VALIDATION.md).
 
 ```powershell
 pwsh -NoProfile -File .\tests\Run-Tests.ps1 -IncludeAudit
+pwsh -NoProfile -File .\tests\Run-Tracked-Tests.ps1
 ```
 
 The suite covers the destination list itself: a destination added by editing the
@@ -232,6 +330,16 @@ See [docs/VALIDATION.md](docs/VALIDATION.md) for the recorded run.
 标只能精确匹配一个标签，匹配到 0 个或 2 个就停下报告。加 `-Send` 才会发，不加只
 做解析；`-ListDestinations` 可以只列出当前配置了哪些目标。
 
+另有一个**可选开启**的跟踪试验（`Relay-Tracked.ps1` + 配置里的 `tracking`
+块，与上面的原样转发完全分离）：每条问题带一个一次性、不可预测的完成标记，本地
+存一笔请求记录（请求身份、会话指纹、原提问会话、消息锚点、已收回复、投递状态，
+进程重启后仍可续），同一会话同时只允许一笔在办请求；发送确认后只建**一个**临时
+Orca 定时自动化（默认每分钟一次，带 precheck 兜底），确认交回原会话后才删除，绝
+不建常驻调度器。发送不确定绝不重发，也不换目标。细节见
+[docs/TRACKED-TRIAL.md](docs/TRACKED-TRIAL.md)。
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+

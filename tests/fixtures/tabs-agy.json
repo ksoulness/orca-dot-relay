@@ -1,0 +1,18 @@
+{
+  "id": "00000000-0000-4000-8000-000000000004",
+  "ok": true,
+  "result": {
+    "tabs": [
+      {
+        "browserPageId": "44444444-4444-4444-8444-444444444444",
+        "index": 0,
+        "url": "https://agy.example/chat/synthetic-thread-one",
+        "title": "Synthetic limited conversation",
+        "active": true,
+        "worktreeId": "folder:cccccccc-0000-4000-8000-00000000000c",
+        "loaded": true
+      }
+    ]
+  },
+  "_meta": { "runtimeId": "00000000-0000-4000-8000-0000000000ff" }
+}

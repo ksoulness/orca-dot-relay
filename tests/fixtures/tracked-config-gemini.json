@@ -1,0 +1,35 @@
+{
+  "worktree": "all",
+  "tracking": {
+    "bot": "relay",
+    "schedule": "*/1 * * * *",
+    "deadlineMs": 600000,
+    "lateGraceMs": 120000,
+    "settleTicks": 1,
+    "markerPrefix": "RELAY",
+    "runsIn": "new",
+    "resultsTo": "none"
+  },
+  "targets": {
+    "Gemini": {
+      "label": "a Gemini-style web chat page, already open and signed in",
+      "urlPrefix": "https://gemini.example/app/",
+      "pageId": "",
+      "worktreeId": "",
+      "composer": {
+        "roleRegex": "^textbox$",
+        "nameRegex": "Enter a prompt here",
+        "index": null
+      },
+      "send": {
+        "key": "Enter"
+      },
+      "reply": {
+        "expression": "(() => 'synthetic gemini')()"
+      },
+      "observe": {
+        "adapter": "gemini-dom"
+      }
+    }
+  }
+}

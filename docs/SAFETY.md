@@ -24,6 +24,16 @@ names rather than something the relay is free to choose.
 | 13 | The answer returns to whoever asked | `New-ReplyTarget`: the original orchestration message id, the waking thread, or the caller's own turn |
 | 14 | The answer is relayed verbatim | written to a file straight from the page text and sent with `--body-file` / `--text-file`; never re-typed, never summarised |
 | 15 | No credentials, no login, no profile changes | there is no login path; the relay only uses the session each tab already has |
+| 16 | Observability never acts | the tick heartbeat and its stall verdict only record and report: no stall path delivers, closes, resends or removes anything, and the deadline still decides |
+| 17 | A preflight types nothing | `-Mode preflight` binds the tab and runs one read expression; it issues no `fill`, `keypress`, `click`, `automations` or reply call, and it never touches the local store |
+| 18 | A shipped page read is public DOM knowledge | `templates/gemini-dom.read.js` and `templates/deepseek-dom.read.js` name element names, `data-test-id` values, aria labels, class names and a URL shape only; it reads no cookie, token, storage key, websocket or internal API |
+| 19 | A status notice is never an answer | a `quota_blocked` request hands back `replies/<id>.status.txt` and marks `delivery.payload = status`; the answer file stays empty, and `-Mode status` prints `notified=` instead of `delivered=` |
+| 20 | A limit card cannot close a request on its own | the shipped classifier reads one answer only, and `Resolve-TrackingQuota` accepts it only when that answer belongs to this request's own anchored turn; an unplaceable or other-turn card is recorded as unconfirmed and closes nothing |
+| 21 | A refusal is routed once, and cleaned up only when settled | the status notice is attempted once per request and never re-sent; the automation is removed in the same tick only after a confirmed notice or an origin that has no confirmable reply call, otherwise the cleanup is held until the documented deadline and released by `status_handback_expired` |
+| 22 | A frozen countdown is never presented as the time left | the card's relative window is recorded as `resetIn` with `resetBasis = relative` and printed and handed back as wording from the error time; only an absolute stamp taken from a reset label (`resetAt`) is presented as a time, and an unrelated timestamp is never read as one |
+| 23 | One turn's completion never stands in for another's | a page read may report `pendingTurn`; when it does, an older answer's own state or action bar produces no completion, and the module refuses it (`page_reports_pending_turn`) even if a later read disagrees about its signal |
+| 24 | Generation is detected by what the page shows, not by one wording | a stop control counts only when it is visible and enabled and either matches a tier selector or carries a stop word in either language; a localized label with no `aria-label` is what a real page showed |
+| 25 | A list marker is content, and none is invented | an answer containing a list is reported with the marker the page renders, numbers taken only from `<ol start>`/`<li value>` and never for an unordered or non-decimal list, and never doubled onto an item that already carries its own index |
 
 ## What the bot must never do
 
@@ -54,8 +64,29 @@ Stop and report transport status only when any of these is true:
 - the composer cannot be identified, or is ambiguous and `index` is unset;
 - the page asks for a sign-in, shows an error surface, or looks like a
   different product;
+- a destination names a page adapter this repository does not ship, or names both
+  an adapter and a `readExpression`;
+- the read-only preflight finds neither user turns nor assistant messages on the
+  bound page;
+- the page answers this request's own turn with a confirmed limit card and the
+  destination asked for `send_rejected`: the request closes as `quota_blocked`
+  with a status notice handed back, and never retries.
 - the reply destination cannot be determined, or `-Source orchestration` was
   used without `-MessageId`.
+
+The tracked trial adds these stop conditions, all of which end in a reported
+terminal state rather than a retry:
+
+- the send could not be confirmed, either because the composer still holds text
+  or because the marker turn is not on the page: no resend, ever;
+- the page reports a quota, disabled or ambiguous send: no resend, no fallback;
+- the same conversation already has a live tracked request;
+- the open tab shows a conversation this request is not bound to, and no
+  explicit rebind was asked for;
+- the marker turn disappeared, appears twice, or a later user turn appeared
+  after it: nothing is delivered;
+- two different answers carry the marker: they are never concatenated;
+- the local store cannot be read: nothing is reset, nothing is resent.
 
 ## Failure codes
 
@@ -92,6 +123,32 @@ Stop and report transport status only when any of these is true:
 | `RLY301` | 4 | the answer was still changing at the timeout |
 | `RLY302` | 4 | the answer was empty |
 
+Codes used only by the opt-in tracked trial (`Relay-Tracked.ps1`):
+
+| code | exit | meaning |
+| --- | --- | --- |
+| `RLY400` | 2 | the config has no `tracking` block, so it is a raw config |
+| `RLY401` | 2 | a bad tracking setting: unknown key, unusable marker prefix, or an instruction without `{marker}` |
+| `RLY402` | 2 | a destination has no `observe.readExpression` |
+| `RLY403` | 2 | an `observe` setting is refused: an adapter or limit-card classifier this repository does not ship, both `observe.adapter` and `observe.readExpression`, a `observe.quota` block without an `answerSelector` or with an unknown action |
+| `RLY420` | 2 | the tab URL does not match `observe.conversationRegex`, or the capture group is unusable |
+| `RLY421` | 2 | this conversation already has a live tracked request; the outstanding one is named |
+| `RLY422` | 2 | no tracked request with that id, or a mode that needs one |
+| `RLY423` | 2 | the request is finished, so the action does not apply |
+| `RLY424` | 2 | the open tab now shows another conversation; refused unless rebound explicitly |
+| `RLY425` | 2 | the local store is unreadable or was written by a newer version; never reset |
+| `RLY426` | 2 | a rebind was refused: the open conversation does not carry this request's marker turn exactly once |
+| `RLY427` | 2 | the store stayed locked by another run for longer than the wait: this run is skipped instead of writing over that run's update, and the next tick retries |
+| `RLY428` | 2 | the marker appears in several user turns, so nothing can be attributed |
+| `RLY429` | 2 | the page reported `quota_exceeded`, `disabled` or `ambiguous`; no resend, no fallback |
+| `RLY431` | 2 | the sent turn could not be found after submit: uncertain dispatch, no resend |
+| `RLY440` | 2 | no `tracking.bot`, so no temporary automation can be planned |
+| `RLY441` | 2 | `observe.readExpression` did not return the expected object |
+| `RLY442` | 2 | the temporary automation was created but its id could not be read; remove it by hand |
+| `RLY443` | 2 | a value that has to go into a generated command line contains a double quote and cannot be embedded safely |
+| `RLY444` | 2 | the read-only preflight found neither user turns nor assistant messages: the page does not match that destination's read; nothing was typed |
+| `RLY445` | 2 | the limit-card classifier did not return the expected object: refused, nothing recorded and nothing closed |
+
 ## Data hygiene for anyone sharing this repo
 
 - Only synthetic identifiers belong in fixtures: GUIDs whose first group is
@@ -101,6 +158,10 @@ Stop and report transport status only when any of these is true:
   generic composer names. A destination name may be a product keyword (`Dot`,
   `gpt`, `Muse网页`, `Hark`, `AGY`, `Claude`, `豆包`, `DeepSeek`) because those are
   what the config keys look like, but its values must stay generic.
+- A shipped page adapter (`templates/gemini-dom.read.js`) may name only public DOM
+  facts: element names, `data-test-id` values, aria labels and the shape of a
+  conversation URL. It may not carry a real page id, a conversation URL, an
+  account, a cookie, a token or a local path, and the suites assert that.
 - No real conversation URLs, page ids, worktree ids, bot names, tokens, logs,
   private configuration, or screenshots of a signed-in session.
 - `scripts/Audit-Staged.ps1` fails on credentials, absolute home paths,

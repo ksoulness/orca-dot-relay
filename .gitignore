@@ -5,3 +5,8 @@ reply*.txt
 *.local.json
 *.log
 .relay/
+
+# The opt-in tracked trial keeps its request store outside the repository by
+# default; this covers an override that points it inside.
+.relay-state/
+relay.tracked.json

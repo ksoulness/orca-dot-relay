@@ -1,0 +1,29 @@
+{
+  "turns": [
+    "synthetic older question",
+    "Synthetic question."
+  ],
+  "answers": [
+    "synthetic opening bubble"
+  ],
+  "answerTurns": [1],
+  "complete": true,
+  "summaryCards": [
+    {
+      "turn": 1,
+      "title": "Synthetic summary",
+      "lists": [
+        ["checklist item one", "checklist item two", "checklist item three", "checklist item four", "checklist item five", "checklist item six"],
+        ["closing item one", "closing item two"]
+      ],
+      "blocks": [
+        { "kind": "text", "heading": false, "text": "Synthetic summary" },
+        { "kind": "list", "ordered": true, "start": 1, "numbered": false, "values": [null, null, null, null, null, null],
+          "items": ["checklist item one", "checklist item two", "checklist item three", "checklist item four", "checklist item five", "checklist item six"] },
+        { "kind": "text", "heading": true, "text": "Synthetic section heading" },
+        { "kind": "list", "ordered": true, "start": 1, "numbered": false, "values": [null, null],
+          "items": ["closing item one", "closing item two"] }
+      ]
+    }
+  ]
+}

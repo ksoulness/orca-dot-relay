@@ -156,6 +156,26 @@ Rules:
   zero-based position among the matches to choose deliberately.
 - If a chat has no accessible name on its composer, use a broader `nameRegex`
   (or an empty string to accept any name) plus an explicit `index`.
+- Some pages expose the message box as a bare `contenteditable` div with no
+  role and no name at all, so no snapshot ref can ever match it. Name the
+  element directly instead, and the snapshot is skipped for that destination:
+
+  ```json
+  "composer": { "selector": "div.tiptap.ProseMirror[contenteditable=\"true\"]" }
+  ```
+
+  A `selector` wins over `roleRegex`/`nameRegex`. It is passed to the browser as
+  a whole CSS or `xpath=` selector, so it must match exactly one element.
+- The submit step has the same escape hatch. By default the relay presses
+  `send.key` (usually Enter); a destination whose page only sends through a
+  button can name it:
+
+  ```json
+  "send": { "selector": "[data-testid=\"send-button\"]" }
+  ```
+
+  `send.selector` is clicked instead of pressing a key; `send.ref` still works
+  for a snapshot ref, but a selector survives a re-snapshot.
 
 ## 6. Teach a destination where the answer appears
 

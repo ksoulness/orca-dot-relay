@@ -1,0 +1,16 @@
+{
+  "turns": ["synthetic question one", "synthetic question two"],
+  "answers": ["synthetic answer one", "synthetic answer two"],
+  "answerTurns": [0, 1],
+  "complete": true,
+  "streaming": false,
+  "send": { "status": "ok", "detail": "" },
+  "diagnostics": {
+    "slots": { "turns": 2, "answers": 2, "content": 2, "stop": 0, "actions": 2, "send": 1, "editor": 1 },
+    "degraded": ["gemini.turn.response_container"],
+    "turns": 2,
+    "answers": 2,
+    "paired": 2,
+    "lastAnswerHasActions": true
+  }
+}

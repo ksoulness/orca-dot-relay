@@ -1,0 +1,9 @@
+{
+  "turns": [
+    "Synthetic question.\n\nWhen you have finished answering, end your reply with this exact line on its own, unchanged, with nothing after it: [[RELAY-000102030405060708090a0b0c0d0e0f]]"
+  ],
+  "answers": ["an earlier answer in this conversation", "the turn the page refused"],
+  "answerTurns": [0, 0],
+  "complete": null,
+  "streaming": false
+}

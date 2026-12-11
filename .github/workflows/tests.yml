@@ -19,3 +19,22 @@ jobs:
       - name: Run the offline suite and the data audit
         shell: pwsh
         run: ./tests/Run-Tests.ps1 -IncludeAudit
+
+      # The tracked suite runs tests/page-text.test.js when node is available and
+      # reports a skip when it is not. This step makes the dependency explicit so
+      # CI can never report a green run in which the boundary rule never ran.
+      - name: Confirm the node used by the page-text test
+        shell: pwsh
+        run: node --version
+
+      - name: Run the page-text boundary test
+        shell: pwsh
+        run: node ./tests/page-text.test.js
+
+      - name: Run the DeepSeek reply-isolation test
+        shell: pwsh
+        run: node ./tests/deepseek-dom.test.js
+
+      - name: Run the opt-in tracked trial suite
+        shell: pwsh
+        run: ./tests/Run-Tracked-Tests.ps1

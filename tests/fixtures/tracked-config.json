@@ -1,0 +1,46 @@
+{
+  "worktree": "all",
+  "tracking": {
+    "bot": "relay",
+    "schedule": "*/1 * * * *",
+    "deadlineMs": 600000,
+    "lateGraceMs": 120000,
+    "settleTicks": 1,
+    "markerPrefix": "RELAY",
+    "runsIn": "new",
+    "resultsTo": "none"
+  },
+  "targets": {
+    "Dot": {
+      "label": "the general web chat",
+      "urlPrefix": "https://web-dot.example/dots/conversation-alpha",
+      "pageId": "",
+      "worktreeId": "",
+      "composer": {
+        "roleRegex": "^textbox$",
+        "nameRegex": "Message dot",
+        "index": null
+      },
+      "send": {
+        "key": "Enter"
+      },
+      "reply": {
+        "expression": "(() => 'synthetic dot')()"
+      },
+      "observe": {
+        "readExpression": "(() => ({ turns: [], answers: [], complete: null }))()",
+        "conversationRegex": "/dots/(?<conversation>[^/?#]+)"
+      }
+    },
+    "gpt": {
+      "label": "a second web chat",
+      "urlPrefix": "https://web-gpt.example/t/thread-nine",
+      "reply": {
+        "expression": "(() => 'synthetic gpt')()"
+      },
+      "observe": {
+        "readExpression": "(() => ({ turns: [], answers: [] }))()"
+      }
+    }
+  }
+}

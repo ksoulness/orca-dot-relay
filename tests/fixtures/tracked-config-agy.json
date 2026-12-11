@@ -1,0 +1,43 @@
+{
+  "worktree": "all",
+  "tracking": {
+    "bot": "relay",
+    "schedule": "*/1 * * * *",
+    "deadlineMs": 600000,
+    "lateGraceMs": 120000,
+    "settleTicks": 1,
+    "markerPrefix": "RELAY",
+    "runsIn": "new",
+    "resultsTo": "none"
+  },
+  "targets": {
+    "AGY": {
+      "label": "a web chat whose own assistant answers a limited turn with a limit card",
+      "urlPrefix": "https://agy.example/chat/",
+      "pageId": "",
+      "worktreeId": "",
+      "composer": {
+        "selector": "div.prompt-box textarea",
+        "roleRegex": "^textbox$",
+        "nameRegex": "Ask anything",
+        "index": null
+      },
+      "send": {
+        "key": "Enter"
+      },
+      "reply": {
+        "expression": "(() => 'synthetic agy')()"
+      },
+      "observe": {
+        "readExpression": "(() => ({ turns: [], answers: [], answerTurns: [] }))()",
+        "conversationRegex": "/chat/(?<conversation>[^/?#]+)",
+        "quota": {
+          "classifier": "agy-quota-card",
+          "action": "send_rejected",
+          "answerSelector": "div.answer",
+          "bannerSelector": "div.limit-banner"
+        }
+      }
+    }
+  }
+}
